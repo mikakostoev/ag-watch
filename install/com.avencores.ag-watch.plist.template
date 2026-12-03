@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.avencores.ag-watch</string>
+
+    <!-- Нативный Rust-бинарь: ~331 KB, ~1.7 MB RAM в idle, 0% CPU. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>__BIN__</string>
+        <string>__APP__</string>
+        <string>once</string>
+    </array>
+
+    <!-- Событийный запуск: WatchPaths (FSEvents) будит агент ТОЛЬКО когда
+         бинарь изменился (замена при автообновлении). Никакого таймера.
+         В режиме "once" процесс делает check+patch и сразу завершается, т.е.
+         между обновлениями НЕ держит ни одного резидентного процесса. -->
+    <key>WatchPaths</key>
+    <array>
+        <string>__APP__/Contents/Resources/bin/language_server</string>
+        <string>__APP__/Contents/resources/bin/language_server</string>
+    </array>
+
+    <!-- Сразу проверить состояние при логине. -->
+    <key>RunAtLoad</key>
+    <true/>
+
+    <!-- Защита от лавины срабатываний (пере-патч сам меняет файл -> повторное
+         событие -> no-op). -->
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+
+    <key>StandardOutPath</key>
+    <string>__LOG__</string>
+
+    <key>StandardErrorPath</key>
+    <string>__LOG__</string>
+</dict>
+</plist>

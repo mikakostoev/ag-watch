@@ -1,0 +1,19 @@
+[package]
+name = "ag-watch"
+version = "0.1.0"
+edition = "2021"
+description = "Energy-efficient, event-driven re-patcher for Antigravity 2.0 region bypass (kqueue-based, no polling)."
+
+[[bin]]
+name = "ag-watch"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"
+
+[profile.release]
+opt-level = "z"        # size-optimized (smaller, faster cold start, less memory)
+lto = true             # link-time optimization
+codegen-units = 1      # better optimization across the whole crate
+panic = "abort"        # no unwinding => smaller binary, no landing pads
+strip = true           # strip symbols
