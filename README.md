@@ -58,11 +58,27 @@ cp target/release/ag-watch bin/ag-watch
 
 ## Install (macOS)
 
+A single interactive installer handles everything — install the patch, install
+the watcher, check status, or remove it all:
+
 ```bash
 ./install/install.sh
 ```
 
-This generates and loads a `launchd` LaunchAgent with `WatchPaths`.
+It opens a minimal TUI menu (pure bash, no external libraries): navigate with
+`↑`/`↓` + `Enter`, or press the listed option.
+
+Non-interactive / scripted usage:
+
+```bash
+./install/install.sh status     # show patch + watcher status
+./install/install.sh patch      # install the patch only
+./install/install.sh watch      # install the watcher only
+./install/install.sh all        # patch + watcher
+./install/install.sh revert     # remove the patch (restore original)
+./install/install.sh unwatch    # remove the watcher
+./install/install.sh clean      # remove everything
+```
 
 Customize the target app / log path:
 
@@ -87,12 +103,18 @@ needs a TCC-authorized context.
 
 ## Usage
 
+The installer is the primary interface (see above). The binary can also be used
+directly:
+
 ```bash
-# one-shot: check + patch + exit (used by launchd "once")
-bin/ag-watch [<path-to-app-or-binary>] once
+# one-shot modes (used by install.sh)
+bin/ag-watch <path> apply      # apply patch if unpatched
+bin/ag-watch <path> revert     # restore original from backup
+bin/ag-watch <path> status     # report PATCHED / UNPATCHED / UNKNOWN
+bin/ag-watch <path> once       # check + patch + exit
 
 # daemon: patch, then block in kqueue until the file changes (0% CPU idle)
-bin/ag-watch [<path-to-app-or-binary>]
+bin/ag-watch [<path>]
 ```
 
 ## Verify
@@ -126,8 +148,9 @@ rust-watch/                    # Rust source & Cargo config
   src/main.rs                  # signatures, patch, mmap, kqueue
 bin/ag-watch                   # built binary
 install/
+  install.sh                   # interactive TUI installer (patch/watcher/remove)
   com.avencores.ag-watch.plist.template
-  install.sh / uninstall.sh
+  uninstall.sh
   README.md
 ```
 

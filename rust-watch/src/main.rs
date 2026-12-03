@@ -500,10 +500,39 @@ impl Drop for Watcher {
 // main
 // ---------------------------------------------------------------------------
 
+/// Restore the original binary from the `.agybak` backup.
+fn revert_patch(binary: &Path) -> Result<(), String> {
+    let bak = {
+        let mut s = binary.as_os_str().to_os_string();
+        s.push(".agybak");
+        PathBuf::from(s)
+    };
+    if !bak.exists() {
+        return Err("no backup (.agybak) found — nothing to revert".into());
+    }
+    let data = fs::read(binary).map_err(|e| format!("read failed: {e}"))?;
+    let arch = detect_arch(&data).ok_or("can't determine arch (already reverted?)")?;
+    let (_, patched) = match arch {
+        Arch::Arm64 => match_arm64(&data).ok_or("arm64 gate not found")?,
+        Arch::X64 => match_x64(&data).ok_or("x64 gate not found")?,
+    };
+    if !patched {
+        log_line("not patched — nothing to revert");
+        return Ok(());
+    }
+    let bak_data = fs::read(&bak).map_err(|e| format!("read backup failed: {e}"))?;
+    fs::write(binary, &bak_data).map_err(|e| format!("revert write failed: {e}"))?;
+    log_line("REVERTED original restored from backup");
+    if cfg!(target_os = "macos") {
+        resign_macos(binary);
+    }
+    Ok(())
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let explicit = args.get(1).cloned();
-    let mode_once = args.get(2).map(|s| s == "once").unwrap_or(false);
+    let mode = args.get(2).cloned().unwrap_or_default();
 
     let binary = match &explicit {
         Some(a) => try_resolve(a).or_else(auto_locate),
@@ -515,13 +544,51 @@ fn main() {
         std::process::exit(1);
     };
 
+    match mode.as_str() {
+        "revert" => {
+            if let Err(e) = revert_patch(&binary) {
+                log_line(&format!("revert: {e}"));
+                std::process::exit(1);
+            }
+            return;
+        }
+        "status" => {
+            let data = fs::read(&binary).unwrap_or_default();
+            if data.len() < 16 {
+                log_line("status: UNKNOWN (too short)");
+                return;
+            }
+            match detect_arch(&data) {
+                None => log_line("status: UNKNOWN (no signature)"),
+                Some(arch) => {
+                    let patched = match arch {
+                        Arch::Arm64 => match_arm64(&data).map(|(_, p)| p),
+                        Arch::X64 => match_x64(&data).map(|(_, p)| p),
+                    };
+                    log_line(&format!(
+                        "status: {} ({})",
+                        if patched.unwrap_or(false) { "PATCHED" } else { "UNPATCHED" },
+                        arch_name(&arch)
+                    ));
+                }
+            }
+            return;
+        }
+        "apply" | "once" => {
+            if let Err(e) = apply_patch_in_place(&binary) {
+                log_line(&format!("apply: {e}"));
+                std::process::exit(1);
+            }
+            return;
+        }
+        _ => {
+            // daemon mode: patch once, then block in kqueue.
+        }
+    }
+
     // Initial check (idempotent no-op if already patched).
     if let Err(e) = apply_patch_in_place(&binary) {
         log_line(&format!("initial check: {e}"));
-    }
-
-    if mode_once {
-        return;
     }
 
     let mut watcher = match Watcher::new(&binary) {
